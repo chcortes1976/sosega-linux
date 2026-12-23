@@ -60,19 +60,25 @@ jobs:
         variant: ${{ fromJSON(needs.plan.outputs.variants) }}
 
     steps:
+      - name: Maximize runner disk space
+        uses: ublue-os/remove-unwanted-software@main
+        with:
+          extra-squeeze: "true"
+
+      - name: Extra Docker/apt cleanup
+        run: |
+          sudo docker system prune -af || true
+          sudo apt-get clean || true
+          df -h /
+
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Maximize runner disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
-          sudo docker system prune -af || true
-          df -h /
 
       - name: Install Podman and ISO inspection tools
         run: |
           sudo apt-get update
           sudo apt-get install -y podman buildah xorriso genisoimage squashfs-tools
+          sudo apt-get clean || true
 
       - name: Log in to GHCR (Podman root storage)
         run: |
@@ -92,28 +98,66 @@ jobs:
           sudo podman build \
             --cap-add sys_admin \
             --security-opt label=disable \
+            --volume /var/lib/containers/storage:/usr/lib/containers/storage:ro \
             --build-arg "TARGET_IMAGE=${{ steps.meta.outputs.target_image }}" \
             --build-arg "VARIANT=${{ matrix.variant }}" \
             --build-arg "FEDORA_VERSION=${FEDORA_VERSION}" \
             -t "${{ steps.meta.outputs.live_image }}" \
             ./live-env
+          sudo podman image prune -f || true
+          df -h /
+          sudo podman images --format '{{.Repository}}:{{.Tag}} {{.Size}}'
 
       - name: Build Live ISO with Titanoboa
         id: titanoboa
-        uses: ublue-os/titanoboa@main
-        with:
-          image-ref: ${{ steps.meta.outputs.live_image }}
-          iso-dest: ${{ github.workspace }}/output/${{ steps.meta.outputs.iso_name }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          git clone --depth 1 https://github.com/ublue-os/titanoboa.git /tmp/titanoboa
+          mkdir -p "${GITHUB_WORKSPACE}/output"
+
+          set +e
+          sudo env \
+            TITANOBOA_CTR_IMAGE="${{ steps.meta.outputs.live_image }}" \
+            TITANOBOA_OUTPUT_DIR="${GITHUB_WORKSPACE}/output" \
+            /tmp/titanoboa/main.sh > /tmp/titanoboa-iso-path.txt 2> /tmp/titanoboa.log
+          RC=$?
+          set -e
+
+          cat /tmp/titanoboa.log
+          if [[ "${RC}" -ne 0 ]]; then
+            TAIL_MSG="$(tail -n 35 /tmp/titanoboa.log | tr '\r\n' '  ' | cut -c1-1800)"
+            DISK_MSG="$(df -h / | tail -n 1 | tr -s ' ')"
+            IMG_MSG="$(sudo podman images --format '{{.Repository}}:{{.Tag}}={{.Size}}' | tr '\n' ' ' | cut -c1-400)"
+            echo "::error title=Titanoboa failed (rc=${RC})::DISK=[${DISK_MSG}] IMAGES=[${IMG_MSG}] LOG=[${TAIL_MSG}]"
+            exit "${RC}"
+          fi
+
+          ISO_BUILT="$(tail -n 1 /tmp/titanoboa-iso-path.txt | tr -d '\r\n')"
+          if [[ ! -f "${ISO_BUILT}" ]]; then
+            ISO_BUILT="$(find "${GITHUB_WORKSPACE}/output" -maxdepth 1 -name '*.iso' | head -n 1)"
+          fi
+          if [[ -z "${ISO_BUILT}" || ! -f "${ISO_BUILT}" ]]; then
+            echo "::error title=Titanoboa missing ISO::output dir: $(ls -la "${GITHUB_WORKSPACE}/output" | tr '\n' ' ')"
+            exit 1
+          fi
+
+          FINAL_ISO="${GITHUB_WORKSPACE}/output/${{ steps.meta.outputs.iso_name }}"
+          sudo chown "$(id -u):$(id -g)" "${ISO_BUILT}"
+          if [[ "${ISO_BUILT}" != "${FINAL_ISO}" ]]; then
+            mv -f "${ISO_BUILT}" "${FINAL_ISO}"
+          fi
+          ls -lh "${FINAL_ISO}"
 
       - name: Verify ISO structure and generate SHA256
         run: |
           ISO_PATH="${{ github.workspace }}/output/${{ steps.meta.outputs.iso_name }}"
           ls -lh "${ISO_PATH}"
           isoinfo -l -i "${ISO_PATH}" > "${RUNNER_TEMP}/isoinfo.txt"
-          cat "${RUNNER_TEMP}/isoinfo.txt" | head -n 80
+          head -n 80 "${RUNNER_TEMP}/isoinfo.txt"
           for required in "SQUASHFS.IMG" "VMLINUZ" "INITRD.IMG" "BOOTX64.EFI"; do
             grep -qi "${required}" "${RUNNER_TEMP}/isoinfo.txt" || {
-              echo "ERROR: Falta ${required} dentro de la ISO!" >&2
+              echo "::error title=ISO verification failed::Falta ${required} dentro de ${ISO_PATH}"
               exit 1
             }
           done
@@ -138,6 +182,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Maximize runner disk space
+        uses: ublue-os/remove-unwanted-software@main
+        with:
+          extra-squeeze: "false"
+
       - name: Download built ISO artifacts
         uses: actions/download-artifact@v4
         with:
@@ -155,9 +204,10 @@ jobs:
             size="$(stat -c%s "${iso}")"
             echo "Processing ${base} (${size} bytes)"
             if (( size <= MAX_BYTES )); then
-              cp "${iso}" "release-out/${base}"
+              mv "${iso}" "release-out/${base}"
             else
               split -b 1900M "${iso}" "release-out/${base}.part-"
+              rm -f "${iso}"
             fi
           done
           cat release-in/*.sha256 > release-out/SHA256SUMS

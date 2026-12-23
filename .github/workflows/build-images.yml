@@ -6,6 +6,8 @@ on:
     paths-ignore:
       - "docs/**"
       - "README.md"
+      - "live-env/**"
+      - ".github/workflows/build-iso.yml"
   workflow_dispatch:
 
 env:

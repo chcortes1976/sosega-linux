@@ -299,6 +299,9 @@ test -f "/usr/lib/modules/${KERNEL_VER}/initramfs.img"
 test -f /usr/lib/bootc-image-builder/iso.yaml
 test -d /boot/efi/EFI/BOOT
 test -d /boot/efi/EFI/fedora
+find /boot/efi/EFI -iname 'BOOTX64.EFI' | grep -i 'BOOTX64.EFI' >/dev/null
+find /boot/efi/EFI -iname 'grubx64.efi' | grep -i 'grubx64.efi' >/dev/null
 
 dnf5 clean all
+rm -rf /var/cache/dnf* /var/cache/libdnf5/* /var/tmp/* || true
 echo "SOSEGA Linux Live ISO payload (${VARIANT}, label=${ISO_LABEL}) ready for Titanoboa!"
