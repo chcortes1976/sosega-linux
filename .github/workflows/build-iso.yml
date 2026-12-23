@@ -93,39 +93,70 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          (
-            set -xe
-            df -h
-            AVAIL_GB="$(df -BG --output=avail /mnt | tail -n 1 | tr -dc '0-9')"
-            echo "Available space on /mnt: ${AVAIL_GB} GiB"
-            if (( AVAIL_GB >= 30 )); then
-              sudo truncate -s 110G /mnt/podman-storage.img
-              sudo mkfs.btrfs -f -m single -d single /mnt/podman-storage.img
+          set +e
+          df -h
+          MNT_TARGET="$(findmnt -n -o TARGET --target /mnt 2>/dev/null || echo /)"
+          AVAIL_GB="$(df -BG --output=avail /mnt 2>/dev/null | tail -n 1 | tr -dc '0-9')"
+          AVAIL_GB="${AVAIL_GB:-0}"
+          echo "Mount target for /mnt: ${MNT_TARGET} (${AVAIL_GB} GiB available)"
+          if (( AVAIL_GB >= 30 )); then
+            rm -f /tmp/btrfs-loop.path
+            (
+              set -xe
               sudo systemctl stop podman.service podman.socket || true
               sudo podman system reset --force || true
+              sudo truncate -s 110G /mnt/podman-storage.img
+              sudo mkfs.btrfs -f -m single -d single /mnt/podman-storage.img
               if ! LOOP="$(sudo losetup --find --show --direct-io=on /mnt/podman-storage.img)"; then
                 echo "WARN: losetup --direct-io=on failed; retrying without --direct-io=on"
                 LOOP="$(sudo losetup --find --show /mnt/podman-storage.img)"
               fi
+              echo "${LOOP}" > /tmp/btrfs-loop.path
               echo "Attached loop device: ${LOOP}"
               sudo mkdir -p /mnt/podman-storage
-              sudo mount -o compress-force=zstd:2,discard=async,noatime "${LOOP}" /mnt/podman-storage
+              if ! sudo mount -o compress-force=zstd:2,discard=async,noatime "${LOOP}" /mnt/podman-storage; then
+                echo "WARN: btrfs mount with discard=async failed; retrying with compress=zstd:2,noatime"
+                sudo mount -o compress=zstd:2,noatime "${LOOP}" /mnt/podman-storage
+              fi
               sudo mkdir -p /mnt/podman-storage/storage /mnt/podman-storage/tmp /var/lib/containers/storage
               sudo chmod 1777 /mnt/podman-storage/tmp
               sudo mount --bind /mnt/podman-storage/storage /var/lib/containers/storage
               sudo systemctl start podman.service || true
               df -h /mnt/podman-storage /var/lib/containers/storage
-            else
-              echo "WARN: /mnt has less than 30 GiB (${AVAIL_GB} GiB); keeping default Podman storage"
+            ) > /tmp/btrfs-setup.log 2>&1
+            RC=$?
+            cat /tmp/btrfs-setup.log
+            if [[ "${RC}" -ne 0 ]]; then
+              MSG="$(tail -n 35 /tmp/btrfs-setup.log | tr '\r\n' '  ' | cut -c1-1600)"
+              echo "::warning title=BTRFS loopback fallback (rc=${RC})::${MSG}"
+              if mountpoint -q /var/lib/containers/storage; then
+                sudo umount /var/lib/containers/storage || true
+              fi
+              if mountpoint -q /mnt/podman-storage; then
+                sudo umount /mnt/podman-storage || true
+              fi
+              if [[ -s /tmp/btrfs-loop.path ]]; then
+                sudo losetup -d "$(cat /tmp/btrfs-loop.path)" || true
+              fi
+              for ldev in $(sudo losetup -j /mnt/podman-storage.img -O NAME -n 2>/dev/null || true); do
+                sudo losetup -d "${ldev}" || true
+              done
+              sudo rm -f /mnt/podman-storage.img /tmp/btrfs-loop.path
+              if [[ "${MNT_TARGET}" != "/" ]]; then
+                echo "INFO: Falling back to plain /mnt/podman-storage bind-mount (${MNT_TARGET}, ${AVAIL_GB} GiB free)"
+                sudo mkdir -p /mnt/podman-storage/storage /mnt/podman-storage/tmp /var/lib/containers/storage
+                sudo chmod 1777 /mnt/podman-storage/tmp
+                sudo mount --bind /mnt/podman-storage/storage /var/lib/containers/storage || true
+              else
+                echo "INFO: Keeping default /var/lib/containers/storage"
+              fi
+              sudo systemctl start podman.service || true
             fi
-          ) > /tmp/btrfs-setup.log 2>&1
-          RC=$?
-          cat /tmp/btrfs-setup.log
-          if [[ "${RC}" -ne 0 ]]; then
-            MSG="$(tail -n 35 /tmp/btrfs-setup.log | tr '\r\n' '  ' | cut -c1-1800)"
-            echo "::error title=BTRFS loopback failed (rc=${RC})::${MSG}"
-            exit "${RC}"
+          else
+            echo "WARN: /mnt has less than 30 GiB (${AVAIL_GB} GiB); keeping default Podman storage"
           fi
+          df -h / /mnt /var/lib/containers/storage 2>/dev/null || true
+          exit 0
 
       - name: Log in to GHCR (Podman root storage)
         run: |
