@@ -86,13 +86,37 @@ jobs:
       - name: Install Podman and ISO inspection tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y podman buildah xorriso genisoimage squashfs-tools
+          sudo apt-get install -y podman buildah xorriso genisoimage squashfs-tools btrfs-progs
           sudo apt-get clean || true
+
+      - name: Mount BTRFS loopback for Podman storage
+        run: |
+          AVAIL_GB="$(df -BG --output=avail /mnt | tail -n 1 | tr -dc '0-9')"
+          echo "Available space on /mnt: ${AVAIL_GB} GiB"
+          if (( AVAIL_GB >= 30 )); then
+            sudo truncate -s 110G /mnt/podman-storage.img
+            sudo mkfs.btrfs -f -m single -d single /mnt/podman-storage.img
+            sudo systemctl stop podman.service podman.socket || true
+            sudo podman system reset --force || true
+            LOOP="$(sudo losetup --find --show --direct-io=on /mnt/podman-storage.img)"
+            sudo mkdir -p /mnt/podman-storage
+            sudo mount -o compress-force=zstd:2,discard=async,noatime "${LOOP}" /mnt/podman-storage
+            sudo mkdir -p /mnt/podman-storage/storage /mnt/podman-storage/tmp /var/lib/containers/storage
+            sudo chmod 1777 /mnt/podman-storage/tmp
+            sudo mount --bind /mnt/podman-storage/storage /var/lib/containers/storage
+            sudo systemctl start podman.service || true
+            df -h /mnt/podman-storage /var/lib/containers/storage
+          else
+            echo "WARN: /mnt has less than 30 GiB (${AVAIL_GB} GiB); keeping default Podman storage"
+          fi
 
       - name: Log in to GHCR (Podman root storage)
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io \
             -u "${{ github.actor }}" --password-stdin
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login --authfile /tmp/ghcr-auth.json ghcr.io \
+            -u "${{ github.actor }}" --password-stdin
+          sudo chmod 0600 /tmp/ghcr-auth.json
 
       - name: Compute image refs
         id: meta
@@ -103,19 +127,66 @@ jobs:
           echo "iso_name=SOSEGA-Linux-${FEDORA_VERSION}-${{ matrix.variant }}-x86_64.iso" >> "${GITHUB_OUTPUT}"
 
       - name: Build Live ISO payload image
+        shell: bash
         run: |
-          sudo podman build \
+          set -uo pipefail
+          PODMAN_TMP="/tmp"
+          if [[ -d /mnt/podman-storage/tmp ]]; then
+            PODMAN_TMP="/mnt/podman-storage/tmp"
+          fi
+          set +e
+          sudo env TMPDIR="${PODMAN_TMP}" podman build \
             --cap-add sys_admin \
             --security-opt label=disable \
-            --volume /var/lib/containers/storage:/usr/lib/containers/storage:ro \
+            --volume /tmp/ghcr-auth.json:/run/secrets/ghcr_auth:ro \
             --build-arg "TARGET_IMAGE=${{ steps.meta.outputs.target_image }}" \
             --build-arg "VARIANT=${{ matrix.variant }}" \
             --build-arg "FEDORA_VERSION=${FEDORA_VERSION}" \
             -t "${{ steps.meta.outputs.live_image }}" \
             ./live-env
+          RC=$?
+          set -e
+          sudo rm -f /tmp/ghcr-auth.json
+          if [[ "${RC}" -ne 0 ]]; then
+            exit "${RC}"
+          fi
           sudo podman image prune -f || true
           df -h /
           sudo podman images --format '{{.Repository}}:{{.Tag}} {{.Size}}'
+
+      - name: Remove temporary GHCR authfile
+        if: always()
+        run: sudo rm -f /tmp/ghcr-auth.json
+
+      - name: Verify embedded OCI image inside live payload
+        shell: bash
+        run: |
+          set -uo pipefail
+          set +e
+          sudo podman run --rm \
+            --entrypoint /usr/bin/bash \
+            --env "TARGET_IMAGE=${{ steps.meta.outputs.target_image }}" \
+            "${{ steps.meta.outputs.live_image }}" \
+            -c '
+              set -euo pipefail
+              if [[ -e /run/secrets/ghcr_auth ]]; then
+                echo "ERROR: /run/secrets/ghcr_auth leaked into committed image" >&2
+                exit 1
+              fi
+              podman info --format "GraphDriverName={{.Store.GraphDriverName}} GraphRoot={{.Store.GraphRoot}} ImageStore={{.Store.ImageStore}}"
+              podman images
+              du -sh /usr/lib/containers/storage /var/lib/containers/storage 2>/dev/null || true
+              podman image exists "${TARGET_IMAGE}"
+              skopeo inspect "containers-storage:${TARGET_IMAGE}" | head -n 25
+            ' > /tmp/verify-embedded.log 2>&1
+          RC=$?
+          set -e
+          cat /tmp/verify-embedded.log
+          if [[ "${RC}" -ne 0 ]]; then
+            ERR_MSG="$(tail -n 30 /tmp/verify-embedded.log | tr '\r\n' '  ' | cut -c1-1600)"
+            echo "::error title=Embedded OCI image verification failed (rc=${RC})::${ERR_MSG}"
+            exit "${RC}"
+          fi
 
       - name: Build Live ISO with Titanoboa
         id: titanoboa

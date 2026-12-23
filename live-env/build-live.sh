@@ -37,16 +37,25 @@ while IFS= read -r app_id; do
     fi
 done < "${SCRIPT_DIR}/flatpaks.list"
 
-# 2. Pull target OCI image into local containers storage for offline Anaconda ostreecontainer install
-# Note: Use vfs only as fallback if overlay-on-overlay is unavailable.
-if [[ -d /tmp/local-image-store ]]; then
-    echo "INFO: Importing target image from /tmp/local-image-store"
+# 2. Embed target OCI image into the Live image's own containers storage
+if mountpoint -q /usr/lib/containers/storage || mountpoint -q /var/lib/containers/storage; then
+    echo "ERROR: container storage directories must NOT be bind-mounted during build-live.sh" >&2
+    exit 1
 fi
-if ! podman image exists "${TARGET_IMAGE}"; then
-    if ! podman pull "${TARGET_IMAGE}"; then
-        echo "WARN: Default podman storage pull failed; retrying with vfs driver"
-        podman --storage-driver=vfs pull "${TARGET_IMAGE}"
+if [[ -d /run/host-containers-storage/overlay-images ]]; then
+    echo ">>> Importing target OCI image from host container storage: ${TARGET_IMAGE}"
+    mkdir -p /tmp/host-store-root /tmp/host-store-run
+    skopeo copy \
+        "containers-storage:[overlay@/tmp/host-store-root+/tmp/host-store-run:additionalimagestore=/run/host-containers-storage]${TARGET_IMAGE}" \
+        "containers-storage:${TARGET_IMAGE}"
+    rm -rf /tmp/host-store-root /tmp/host-store-run
+else
+    echo ">>> Pulling target OCI image into local containers storage: ${TARGET_IMAGE}"
+    PULL_ARGS=()
+    if [[ -f /run/secrets/ghcr_auth ]]; then
+        PULL_ARGS+=(--authfile /run/secrets/ghcr_auth)
     fi
+    podman pull "${PULL_ARGS[@]}" "${TARGET_IMAGE}"
 fi
 
 # 3. Install Live ISO & Anaconda WebUI stack
@@ -58,6 +67,7 @@ dnf5 -y install --allowerasing --setopt=install_weak_deps=False \
     libblockdev-btrfs \
     libblockdev-lvm \
     libblockdev-dm \
+    udisks2-btrfs \
     grub2-efi-x64-cdboot \
     xorriso \
     isomd5sum \
@@ -175,27 +185,53 @@ glib-compile-schemas /usr/share/glib-2.0/schemas
 
 # 7. Configure Anaconda Kickstart defaults + offline Flatpak rsync + OTA tracking
 cat > /usr/share/anaconda/post-scripts/sosega-configure-upgrade.ks <<EOF
-%post --erroronfail --log=/tmp/anaconda_sosega_upgrade.log
-if ls /ostree/deploy/default/deploy/*.origin >/dev/null 2>&1; then
-    sed -i 's|container-image-reference=.*|container-image-reference=ostree-unverified-registry:${TARGET_IMAGE}|' /ostree/deploy/default/deploy/*.origin
-fi
-rm -f /etc/sosega-live-session
+%post --nochroot --erroronfail --log=/tmp/anaconda_sosega_upgrade.log
+shopt -s nullglob
+origins=(/mnt/sysimage/ostree/deploy/*/deploy/*.origin)
+for origin in "\${origins[@]}"; do
+    sed -i 's|container-image-reference=.*|container-image-reference=ostree-unverified-image:docker://${TARGET_IMAGE}|' "\${origin}"
+done
 %end
 EOF
 
 cat > /usr/share/anaconda/post-scripts/sosega-install-flatpaks.ks <<'EOF'
 %post --nochroot --log=/tmp/anaconda_sosega_flatpaks.log
-deployment="$(ostree rev-parse --repo=/mnt/sysimage/ostree/repo ostree/0/1/0 2>/dev/null || true)"
-if [[ -n "${deployment}" && -d /var/lib/flatpak ]]; then
-    target="/mnt/sysimage/ostree/deploy/default/deploy/${deployment}.0/var/lib"
+shopt -s nullglob
+deploy_dirs=(/mnt/sysimage/ostree/deploy/*/deploy/*.0)
+if [[ "${#deploy_dirs[@]}" -gt 0 && -d /var/lib/flatpak ]]; then
+    target="${deploy_dirs[0]}/var/lib"
     mkdir -p "${target}"
-    if rsync -aAXUHKP --filter='-x security.selinux' /var/lib/flatpak "${target}/"; then
+    if rsync -aAXUHKP --open-noatime --filter='-x security.selinux' /var/lib/flatpak "${target}/"; then
         chcon -R -t var_lib_t "${target}/flatpak" 2>/dev/null || true
+        sync "${target}" || true
     else
         mkdir -p "${target}/../log" 2>/dev/null || true
         echo "WARN: flatpak rsync encountered issues; flatpak-preinstall.service will complete on first boot." \
             > /mnt/sysimage/var/log/sosega-flatpaks-failed 2>/dev/null || true
     fi
+fi
+%end
+EOF
+
+cat > /usr/share/anaconda/post-scripts/sosega-restore-selinux.ks <<'EOF'
+%post --log=/tmp/anaconda_sosega_selinux.log
+setenforce 0 || true
+restorecon -R /etc/selinux || true
+if [[ -d /var/lib/flatpak ]]; then
+    restorecon -R /var/lib/flatpak || true
+fi
+rm -f /etc/sosega-live-session
+%end
+EOF
+
+cat > /usr/share/anaconda/post-scripts/sosega-set-user-home.ks <<'EOF'
+%post --log=/tmp/anaconda_sosega_user_home.log
+if [[ -d /var/home ]]; then
+    while IFS=: read -r user _ uid _ _ home _; do
+        if [[ "${uid}" == "1000" && "${home}" == /home/* ]]; then
+            usermod --home "/var/home/${user}" "${user}" || true
+        fi
+    done < /etc/passwd
 fi
 %end
 EOF
@@ -227,13 +263,20 @@ ostreecontainer --url=${TARGET_IMAGE} --transport=containers-storage --no-signat
 %include /usr/share/anaconda/post-scripts/sosega-configure-upgrade.ks
 %include /usr/share/anaconda/post-scripts/sosega-disable-fedora-flatpak.ks
 %include /usr/share/anaconda/post-scripts/sosega-install-flatpaks.ks
+%include /usr/share/anaconda/post-scripts/sosega-restore-selinux.ks
+%include /usr/share/anaconda/post-scripts/sosega-set-user-home.ks
 EOF
 
 if [[ "${VARIANT}" == "nvidia" ]]; then
     echo '%include /usr/share/anaconda/post-scripts/sosega-secureboot-enroll.ks' >> /usr/share/anaconda/interactive-defaults.ks
 fi
 
-# 8. Larger /var/tmp tmpfs inside live session so ostree never runs out of /run space
+# 8. Larger /var/tmp tmpfs, real /mnt dir, and read-only /var/lib/flatpak inside live session
+if [[ -L /mnt ]]; then
+    rm -f /mnt
+    mkdir -p /mnt
+fi
+
 rm -rf /var/tmp || true
 mkdir -p /var/tmp
 cat > /etc/systemd/system/var-tmp.mount <<'EOF'
@@ -250,6 +293,21 @@ Options=size=50%,nr_inodes=1m,x-systemd.graceful-option=usrquota
 WantedBy=local-fs.target
 EOF
 systemctl enable var-tmp.mount
+
+cat > /etc/systemd/system/var-lib-flatpak.mount <<'EOF'
+[Unit]
+Description=Bind-mount /var/lib/flatpak read-only on SOSEGA live system
+
+[Mount]
+What=/var/lib/flatpak
+Where=/var/lib/flatpak
+Type=none
+Options=bind,ro
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl enable var-lib-flatpak.mount
 
 # 9. Verify strictly ONE kernel exists and rebuild live initramfs with dmsquash-live
 mapfile -t KERNEL_DIRS < <(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%P\n' | sort)
@@ -294,6 +352,12 @@ grub2:
 EOF
 
 # 12. Final contract assertions
+if mountpoint -q /usr/lib/containers/storage || mountpoint -q /var/lib/containers/storage; then
+    echo "ERROR: container storage directories must NOT be mountpoints at end of build-live.sh" >&2
+    exit 1
+fi
+podman image exists "${TARGET_IMAGE}"
+skopeo inspect "containers-storage:${TARGET_IMAGE}" >/dev/null
 test -f "/usr/lib/modules/${KERNEL_VER}/vmlinuz"
 test -f "/usr/lib/modules/${KERNEL_VER}/initramfs.img"
 test -f /usr/lib/bootc-image-builder/iso.yaml

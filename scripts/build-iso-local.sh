@@ -30,11 +30,16 @@ echo "=== [2/4] Compilando payload Live ISO ${LOCAL_LIVE} ==="
 sudo podman build \
     --cap-add sys_admin \
     --security-opt label=disable \
+    --volume /var/lib/containers/storage:/run/host-containers-storage:ro \
     --build-arg "TARGET_IMAGE=${LOCAL_BASE}" \
     --build-arg "VARIANT=${VARIANT}" \
     --build-arg "FEDORA_VERSION=${FEDORA_VERSION}" \
     -t "${LOCAL_LIVE}" \
     "${REPO_ROOT}/live-env"
+
+echo "=== Verificando imagen OCI embebida en ${LOCAL_LIVE} ==="
+sudo podman run --rm --entrypoint /usr/bin/bash "${LOCAL_LIVE}" \
+    -c "podman image exists '${LOCAL_BASE}' && skopeo inspect 'containers-storage:${LOCAL_BASE}' >/dev/null"
 
 echo "=== [3/4] Preparando Titanoboa (desde GitHub, evitando ghcr 403) ==="
 if [[ ! -d "${TITANOBOA_DIR}/.git" ]]; then
