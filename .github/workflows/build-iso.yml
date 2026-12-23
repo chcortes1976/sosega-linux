@@ -401,6 +401,10 @@ jobs:
           \`\`\`bash
           chmod +x reconstruir-iso.sh && ./reconstruir-iso.sh
           \`\`\`
+
+          ### Grabar en USB / advertencia sobre Ventoy
+          - **Método recomendado:** **Fedora Media Writer**, **Balena Etcher**, **Rufus en modo imagen DD** (no modo ISO) o \`dd\` (\`bs=4M status=progress oflag=sync\`).
+          - **Ventoy:** las versiones anteriores a \`1.1.18\` fallan al arrancar ISOs de **Fedora 45** (\`Dracut 110+\` movió \`/lib/dracut/hooks\` a \`/var/lib/dracut/hooks\`, generando \`Warning: /dev/ventoy does not exist\`). Si usas Ventoy, actualiza a **Ventoy 1.1.19+** (y si el modo normal falla, elige *«Boot in grub2 mode»*).
           EOF
           RELEASE_ARGS=()
           if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then

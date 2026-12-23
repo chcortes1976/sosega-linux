@@ -61,9 +61,18 @@ La imagen final y su suma `.sha256` quedarán en `output/`.
 
 ## 4. Grabar la `.ISO` en un pendrive USB (≥ 8 GB)
 
-Usa una de estas herramientas gratuitas:
+Usa preferentemente una de estas herramientas de grabación directa:
 - **Fedora Media Writer** (Windows / macOS / Linux) → *Seleccionar archivo `.iso`*.
-- **Ventoy** → copia directamente el archivo `.iso` al pendrive.
+- **Balena Etcher** (Windows / macOS / Linux).
+- **Rufus** (Windows) → al preguntar, elige **«Escribir en modo imagen DD»** (no modo ISO).
+- **Terminal Linux**:
+  ```bash
+  sudo dd if=SOSEGA-Linux-45-standard-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+  ```
+  *(reemplaza `/dev/sdX` por el dispositivo real de tu pendrive).*
+
+> [!WARNING]
+> **Compatibilidad con Ventoy:** las versiones de Ventoy anteriores a la `1.1.18` **no arrancan** ISOs basadas en **Fedora 45**, porque `Dracut 110+` movió los hooks de `/lib/dracut/hooks` a `/var/lib/dracut/hooks` (error `Warning: /dev/ventoy does not exist`). Si prefieres usar Ventoy, actualiza primero a **Ventoy 1.1.19+** y, si el arranque normal falla, prueba **«Boot in grub2 mode»**.
 
 ---
 

@@ -25,6 +25,11 @@ Distribución Linux basada en **Fedora 45 Atomic (`bootc` / OCI)** con **GNOME 5
 
 Consulta la guía completa en español en [docs/GUIA-CREACION-Y-USO.md](docs/GUIA-CREACION-Y-USO.md).
 
+> [!WARNING]
+> **Importante al grabar el USB (Ventoy y modo DD):**
+> - **Método recomendado:** **Fedora Media Writer**, **Balena Etcher**, **Rufus en modo imagen DD** (no modo ISO) o `dd` (`bs=4M status=progress oflag=sync`).
+> - **Ventoy:** las versiones anteriores a `1.1.18` fallan al arrancar ISOs de **Fedora 45** (`Dracut 110+` movió `/lib/dracut/hooks` a `/var/lib/dracut/hooks`, provocando `Warning: /dev/ventoy does not exist`). Si usas Ventoy, actualiza a **Ventoy 1.1.19+** y, si el arranque normal falla, elige **«Boot in grub2 mode»**.
+
 ### Comandos principales
 
 ```bash
