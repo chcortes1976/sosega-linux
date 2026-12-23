@@ -122,7 +122,7 @@ jobs:
               sudo chmod 1777 /mnt/podman-storage/tmp
               sudo mount --bind /mnt/podman-storage/storage /var/lib/containers/storage
               sudo systemctl start podman.service || true
-              df -h /mnt/podman-storage /var/lib/containers/storage
+              sudo df -h /mnt/podman-storage /var/lib/containers/storage
             ) > /tmp/btrfs-setup.log 2>&1
             RC=$?
             cat /tmp/btrfs-setup.log
@@ -155,7 +155,7 @@ jobs:
           else
             echo "WARN: /mnt has less than 30 GiB (${AVAIL_GB} GiB); keeping default Podman storage"
           fi
-          df -h / /mnt /var/lib/containers/storage 2>/dev/null || true
+          sudo df -h / /mnt /var/lib/containers/storage 2>/dev/null || true
           exit 0
 
       - name: Log in to GHCR (Podman root storage)
@@ -214,8 +214,16 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+          PODMAN_TMP="/tmp"
+          if [[ -d /mnt/podman-storage/tmp ]]; then
+            PODMAN_TMP="/mnt/podman-storage/tmp"
+          fi
           set +e
-          sudo podman run --rm \
+          sudo env TMPDIR="${PODMAN_TMP}" podman run --rm \
+            --cap-add sys_admin \
+            --security-opt label=disable \
+            --tmpfs /tmp \
+            --tmpfs /run \
             --entrypoint /usr/bin/bash \
             --env "TARGET_IMAGE=${{ steps.meta.outputs.target_image }}" \
             "${{ steps.meta.outputs.live_image }}" \
@@ -225,11 +233,13 @@ jobs:
                 echo "ERROR: /run/secrets/ghcr_auth leaked into committed image" >&2
                 exit 1
               fi
-              podman info --format "GraphDriverName={{.Store.GraphDriverName}} GraphRoot={{.Store.GraphRoot}} ImageStore={{.Store.ImageStore}}"
-              podman images
+              mkdir -p /var/tmp /run/containers/storage /run/user/0/libpod/tmp
               du -sh /usr/lib/containers/storage /var/lib/containers/storage 2>/dev/null || true
+              skopeo inspect "containers-storage:${TARGET_IMAGE}" > /tmp/skopeo.json
+              head -n 25 /tmp/skopeo.json
+              rm -f /tmp/skopeo.json
               podman image exists "${TARGET_IMAGE}"
-              skopeo inspect "containers-storage:${TARGET_IMAGE}" | head -n 25
+              podman images
             ' > /tmp/verify-embedded.log 2>&1
           RC=$?
           set -e

@@ -38,8 +38,14 @@ sudo podman build \
     "${REPO_ROOT}/live-env"
 
 echo "=== Verificando imagen OCI embebida en ${LOCAL_LIVE} ==="
-sudo podman run --rm --entrypoint /usr/bin/bash "${LOCAL_LIVE}" \
-    -c "podman image exists '${LOCAL_BASE}' && skopeo inspect 'containers-storage:${LOCAL_BASE}' >/dev/null"
+sudo podman run --rm \
+    --cap-add sys_admin \
+    --security-opt label=disable \
+    --tmpfs /tmp \
+    --tmpfs /run \
+    --entrypoint /usr/bin/bash \
+    "${LOCAL_LIVE}" \
+    -c "mkdir -p /var/tmp /run/containers/storage /run/user/0/libpod/tmp && skopeo inspect 'containers-storage:${LOCAL_BASE}' >/dev/null && podman image exists '${LOCAL_BASE}'"
 
 echo "=== [3/4] Preparando Titanoboa (desde GitHub, evitando ghcr 403) ==="
 if [[ ! -d "${TITANOBOA_DIR}/.git" ]]; then
