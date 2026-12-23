@@ -84,6 +84,16 @@ def run_gui() -> int:
             )
             g1.add(motion_row)
             page1.add(g1)
+
+            g_transparency = Adw.PreferencesGroup(title="Transparencia del proyecto")
+            transparency_row = Adw.ActionRow(
+                title="Construida con agentes de IA (100% abierta)",
+                subtitle="SOSEGA Linux fue creada mediante agentes de IA bajo dirección humana. Todo su código es público y auditable en GitHub, y no ejecuta IA cerrada ni telemetría en tu equipo.",
+            )
+            transparency_row.set_subtitle_lines(4)
+            g_transparency.add(transparency_row)
+            page1.add(g_transparency)
+
             stack.add_titled_with_icon(page1, "visual", "1. Visual", "preferences-desktop-display-symbolic")
 
             # Page 2: Ceguera temporal

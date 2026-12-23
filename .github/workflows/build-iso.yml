@@ -255,6 +255,9 @@ jobs:
           - Firefox preconfigurado para TDAH (uBlock Origin, pestañas verticales, cero noticias).
           - Suite curada: **ONLYOFFICE Desktop Editors**, Obsidian, Super Productivity, Planify, Blanket y Papers.
 
+          ### Transparencia
+          Esta distribución fue construida mediante **agentes de inteligencia artificial** bajo dirección y supervisión humana. Todo su código y sus recetas de compilación son 100 % abiertos y auditables en este repositorio, y **el sistema instalado no ejecuta IA cerrada ni telemetría en tu equipo**. Más detalles en [TRANSPARENCIA-IA.md](https://github.com/${REPO}/blob/main/TRANSPARENCIA-IA.md).
+
           ### Cómo reconstruir si hay archivos \`.part-*\`
           \`\`\`bash
           chmod +x reconstruir-iso.sh && ./reconstruir-iso.sh

@@ -2,6 +2,8 @@
 
 Esta guía está organizada en bloques cortos y verificables para que puedas obtener tus imágenes `.ISO` sin fricción.
 
+> **Transparencia:** SOSEGA Linux fue construida mediante **agentes de inteligencia artificial** bajo dirección humana. Todo el código y las recetas son 100 % abiertos y auditables, y no se ejecuta IA cerrada ni telemetría en tu PC. Ver [TRANSPARENCIA-IA.md](../TRANSPARENCIA-IA.md).
+
 ---
 
 ## 1. Descargar las `.ISO` generadas en GitHub Actions
