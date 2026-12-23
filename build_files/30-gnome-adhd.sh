@@ -12,7 +12,7 @@ glib-compile-schemas "${EXT_DIR}/schemas"
 
 # Use Atkinson Hyperlegible when installed; otherwise fall back cleanly to Adwaita Sans
 UI_FONT="Adwaita Sans 11"
-if fc-list : family 2>/dev/null | grep -qi "Atkinson Hyperlegible"; then
+if fc-list : family 2>/dev/null | grep -i "Atkinson Hyperlegible" >/dev/null; then
     UI_FONT="Atkinson Hyperlegible 11"
 fi
 echo "Selected default UI font: ${UI_FONT}"

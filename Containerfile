@@ -38,7 +38,9 @@ RUN --mount=type=cache,dst=/var/cache \
     DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "${KERNEL_VERSION}" --reproducible --add ostree \
       -f "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img"; \
     chmod 0600 "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img"; \
-    lsinitrd "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img" | grep -q "ostree-prepare-root"
+    lsinitrd "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img" > /tmp/initrd.list; \
+    grep -q "ostree-prepare-root" /tmp/initrd.list; \
+    rm -f /tmp/initrd.list
 
 LABEL org.opencontainers.image.title="SOSEGA Linux ${FEDORA_VERSION} (Standard)" \
       org.opencontainers.image.description="Fedora Atomic + GNOME 51 Linux distribution designed for adults with ADHD (AMD/Intel)" \
@@ -68,7 +70,9 @@ RUN --mount=type=bind,from=nvidia-akmods,source=/rpms,target=/tmp/akmods-rpms \
     DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "${KERNEL_VERSION}" --reproducible --add ostree \
       -f "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img"; \
     chmod 0600 "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img"; \
-    lsinitrd "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img" | grep -q "ostree-prepare-root"; \
+    lsinitrd "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img" > /tmp/initrd.list; \
+    grep -q "ostree-prepare-root" /tmp/initrd.list; \
+    rm -f /tmp/initrd.list; \
     dnf5 clean all
 
 LABEL org.opencontainers.image.title="SOSEGA Linux ${FEDORA_VERSION} (NVIDIA)" \
