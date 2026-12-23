@@ -1,0 +1,10 @@
+output/
+.cache/
+*.iso
+*.iso.sha256
+*.iso.part-*
+cosign.key
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store

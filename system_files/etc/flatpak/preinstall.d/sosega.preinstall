@@ -1,0 +1,23 @@
+[Flatpak Preinstall org.onlyoffice.desktopeditors]
+Branch=stable
+IsRuntime=false
+
+[Flatpak Preinstall md.obsidian.Obsidian]
+Branch=stable
+IsRuntime=false
+
+[Flatpak Preinstall com.super_productivity.SuperProductivity]
+Branch=stable
+IsRuntime=false
+
+[Flatpak Preinstall io.github.alainm23.planify]
+Branch=stable
+IsRuntime=false
+
+[Flatpak Preinstall com.rafaelmardojai.Blanket]
+Branch=stable
+IsRuntime=false
+
+[Flatpak Preinstall org.gnome.Papers]
+Branch=stable
+IsRuntime=false

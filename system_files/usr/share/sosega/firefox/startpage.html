@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SOSEGA — Inicio calmado</title>
+  <style>
+    :root {
+      --bg: #F4F1EA;
+      --surface: #EAE5D9;
+      --text: #222624;
+      --muted: #5A655D;
+      --sage: #5F7F63;
+      --sand: #B9834E;
+      --border: #D4CEC0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1E2220;
+        --surface: #272D29;
+        --text: #F0ECE2;
+        --muted: #A4B0A7;
+        --sage: #7A9A7E;
+        --sand: #D4A373;
+        --border: #363E39;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Atkinson Hyperlegible", "Adwaita Sans", system-ui, sans-serif;
+    }
+    main {
+      width: min(640px, 100%);
+      text-align: center;
+    }
+    .clock {
+      font-size: clamp(2.8rem, 7vw, 4.2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      margin: 0;
+    }
+    .date {
+      margin: 0.35rem 0 2rem;
+      color: var(--muted);
+      font-size: 1rem;
+      text-transform: capitalize;
+    }
+    form {
+      display: flex;
+      gap: 0.6rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 0.45rem;
+    }
+    input[type="search"] {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 1rem;
+      padding: 0.7rem 0.9rem;
+      outline: none;
+    }
+    button {
+      border: none;
+      border-radius: 12px;
+      background: var(--sage);
+      color: #F8F7F4;
+      font-size: 0.95rem;
+      font-weight: 600;
+      padding: 0.7rem 1.2rem;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.92; }
+    .hint {
+      margin-top: 2.2rem;
+      padding: 1rem 1.25rem;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+    .hint strong { color: var(--sand); }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="clock" id="clock">--:--</p>
+    <p class="date" id="date">SOSEGA Linux · Calma Estructurada</p>
+    <form action="https://duckduckgo.com/" method="get">
+      <input type="search" name="q" placeholder="¿Qué necesitas buscar ahora? (sin ruido ni noticias)" autofocus aria-label="Buscar en la web">
+      <button type="submit">Buscar</button>
+    </form>
+    <div class="hint">
+      <strong>Una cosa a la vez.</strong> Si se te ocurrió algo urgente fuera de tu tarea actual, presiona <code>Super+Shift+N</code> para anotarlo en segundos y volver a tu enfoque.
+    </div>
+  </main>
+  <script>
+    function tick() {
+      const now = new Date();
+      document.getElementById('clock').textContent = now.toLocaleTimeString('es-CL', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      });
+      document.getElementById('date').textContent = now.toLocaleDateString('es-CL', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long'
+      });
+    }
+    tick();
+    setInterval(tick, 15000);
+  </script>
+</body>
+</html>

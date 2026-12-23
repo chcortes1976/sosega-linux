@@ -1,0 +1,9 @@
+{
+  "uuid": "sosega-calm@sosega.linux",
+  "name": "SOSEGA Calma",
+  "description": "Temporizador visual Pomodoro contra ceguera temporal, Modo Enfoque y escala de grises nativa en Wayland para SOSEGA Linux.",
+  "shell-version": ["48", "49", "50", "51"],
+  "url": "https://github.com/chcortes1976/sosega-linux",
+  "settings-schema": "org.gnome.shell.extensions.sosega-calm",
+  "version": 1
+}

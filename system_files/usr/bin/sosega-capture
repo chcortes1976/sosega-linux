@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""SOSEGA Captura rápida (Brain Dump) — GTK4/Libadwaita popup connected to Obsidian Inbox."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/sosega")
+from core import append_quick_capture  # noqa: E402
+
+
+BOSQUE_CSS = """
+window {
+    background-color: #1E2220;
+    color: #F4F1EA;
+}
+.sosega-accent {
+    background-color: #7A9A7E;
+    color: #181C1A;
+    font-weight: 700;
+}
+"""
+
+
+def run_gui() -> int:
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, Gdk, Gtk
+
+    class CaptureApp(Adw.Application):
+        def __init__(self) -> None:
+            super().__init__(application_id="linux.sosega.Capture")
+            self.selected_tag = "#idea"
+
+        def do_activate(self) -> None:
+            provider = Gtk.CssProvider()
+            provider.load_from_data(BOSQUE_CSS.encode("utf-8"))
+            Gtk.StyleContext.add_provider_for_display(
+                Gdk.Display.get_default(),
+                provider,
+                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+            )
+
+            win = Adw.ApplicationWindow(application=self)
+            win.set_title("SOSEGA · Captura rápida")
+            win.set_default_size(520, 210)
+            win.set_resizable(False)
+
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            outer.set_margin_top(16)
+            outer.set_margin_bottom(16)
+            outer.set_margin_start(18)
+            outer.set_margin_end(18)
+
+            header = Adw.HeaderBar()
+            header.set_title_widget(Gtk.Label(label="Captura rápida → Obsidian Inbox"))
+            toolbar = Adw.ToolbarView()
+            toolbar.add_top_bar(header)
+            toolbar.set_content(outer)
+            win.set_content(toolbar)
+
+            entry = Gtk.Entry()
+            entry.set_placeholder_text("Escribe tu idea o pendiente y presiona Ctrl+Enter...")
+            outer.append(entry)
+
+            tag_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            tag_buttons = []
+            for tag in ("#idea", "#tarea", "#pendiente"):
+                btn = Gtk.ToggleButton(label=tag)
+                btn.set_active(tag == self.selected_tag)
+
+                def _on_toggle(clicked_btn: Gtk.ToggleButton, t: str = tag) -> None:
+                    if clicked_btn.get_active():
+                        self.selected_tag = t
+                        for other in tag_buttons:
+                            if other is not clicked_btn:
+                                other.set_active(False)
+
+                btn.connect("toggled", _on_toggle)
+                tag_buttons.append(btn)
+                tag_row.append(btn)
+            outer.append(tag_row)
+
+            actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            actions.set_halign(Gtk.Align.END)
+
+            status = Gtk.Label(label="Ctrl+Enter para guardar · Esc para cerrar")
+            status.add_css_class("dim-label")
+            status.set_hexpand(True)
+            status.set_halign(Gtk.Align.START)
+            actions.append(status)
+
+            save_btn = Gtk.Button(label="Guardar y cerrar")
+            save_btn.add_css_class("sosega-accent")
+            actions.append(save_btn)
+            outer.append(actions)
+
+            def save_and_close(*_args: object) -> None:
+                text = entry.get_text().strip()
+                if not text:
+                    status.set_text("Escribe algo primero o presiona Esc.")
+                    return
+                append_quick_capture(Path.home(), text, tag=self.selected_tag)
+                win.close()
+
+            save_btn.connect("clicked", save_and_close)
+            entry.connect("activate", save_and_close)
+
+            key_ctrl = Gtk.EventControllerKey()
+
+            def on_key(_ctrl: Gtk.EventControllerKey, keyval: int, _code: int, state: Gdk.ModifierType) -> bool:
+                if keyval == Gdk.KEY_Escape:
+                    win.close()
+                    return True
+                if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and (state & Gdk.ModifierType.CONTROL_MASK):
+                    save_and_close()
+                    return True
+                return False
+
+            key_ctrl.connect("key-pressed", on_key)
+            win.add_controller(key_ctrl)
+
+            win.present()
+            entry.grab_focus()
+
+    return CaptureApp().run(None)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="SOSEGA Captura rápida (Brain Dump)")
+    parser.add_argument("--cli", help="Guarda directamente una nota desde terminal sin abrir ventana.")
+    parser.add_argument("--tag", default="#idea", help="Etiqueta opcional (ej. #tarea).")
+    args = parser.parse_args()
+
+    if args.cli is not None:
+        note = append_quick_capture(Path.home(), args.cli, tag=args.tag)
+        print(f"Guardado en: {note}")
+        return 0
+
+    return run_gui()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

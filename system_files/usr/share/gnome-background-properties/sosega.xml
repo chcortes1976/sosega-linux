@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
+<wallpapers>
+  <wallpaper deleted="false">
+    <name>SOSEGA — Bosque y Piedra</name>
+    <filename>/usr/share/backgrounds/sosega/sosega-bosque-light.png</filename>
+    <filename-dark>/usr/share/backgrounds/sosega/sosega-bosque-dark.png</filename-dark>
+    <options>zoom</options>
+    <pcolor>#1E2220</pcolor>
+    <scolor>#5F7F63</scolor>
+    <shade_type>vertical</shade_type>
+  </wallpaper>
+</wallpapers>

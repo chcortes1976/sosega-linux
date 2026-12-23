@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SOSEGA Modo Enfoque
+Comment=Alterna No Molestar y calma visual (Super+Shift+F)
+Exec=/usr/bin/sosega-focus --toggle
+Icon=weather-clear-night-symbolic
+Categories=Utility;
+Terminal=false
+StartupNotify=false

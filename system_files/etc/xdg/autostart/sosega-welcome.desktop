@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Centro SOSEGA (Primer inicio)
+Comment=Lanza el asistente de primer inicio una sola vez en sistemas instalados
+Exec=/usr/bin/sosega-welcome --autostart
+Icon=sosega-logo-icon
+Terminal=false
+OnlyShowIn=GNOME;
+X-GNOME-Autostart-enabled=true

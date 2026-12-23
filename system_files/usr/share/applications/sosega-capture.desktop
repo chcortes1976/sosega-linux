@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SOSEGA Captura rápida
+Comment=Anota una idea o tarea en Obsidian Inbox (Super+Shift+N)
+Exec=/usr/bin/sosega-capture
+Icon=sosega-logo-icon
+Categories=Office;Utility;
+Terminal=false
+StartupNotify=true

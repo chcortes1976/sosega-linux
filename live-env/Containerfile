@@ -1,0 +1,17 @@
+# Live ISO payload Containerfile adhering to Titanoboa Container-native ISO contract v0.1.0
+ARG TARGET_IMAGE=ghcr.io/chcortes1976/sosega-standard:45
+ARG VARIANT=standard
+ARG FEDORA_VERSION=45
+
+FROM ${TARGET_IMAGE}
+ARG TARGET_IMAGE
+ARG VARIANT
+ARG FEDORA_VERSION
+
+COPY . /src
+RUN --mount=type=cache,target=/var/tmp/libdnf5,id=libdnf5 \
+    TARGET_IMAGE="${TARGET_IMAGE}" \
+    VARIANT="${VARIANT}" \
+    FEDORA_VERSION="${FEDORA_VERSION}" \
+    /src/build-live.sh
+RUN rm -rf /src

@@ -1,0 +1,200 @@
+name: Build Live ISOs
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "Variante de ISO a construir"
+        required: true
+        type: choice
+        default: "all"
+        options:
+          - all
+          - standard
+          - nvidia
+      create_release:
+        description: "Publicar en GitHub Releases"
+        required: false
+        type: boolean
+        default: true
+  push:
+    tags:
+      - "v*"
+
+env:
+  FEDORA_VERSION: "45"
+  IMAGE_PREFIX: "sosega"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      variants: ${{ steps.set.outputs.variants }}
+      release_tag: ${{ steps.set.outputs.release_tag }}
+    steps:
+      - id: set
+        run: |
+          INPUT_VARIANT="${{ github.event.inputs.variant || 'all' }}"
+          if [[ "${INPUT_VARIANT}" == "all" ]]; then
+            echo 'variants=["standard","nvidia"]' >> "${GITHUB_OUTPUT}"
+          else
+            echo "variants=[\"${INPUT_VARIANT}\"]" >> "${GITHUB_OUTPUT}"
+          fi
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            echo "release_tag=${GITHUB_REF_NAME}" >> "${GITHUB_OUTPUT}"
+          else
+            echo "release_tag=f${FEDORA_VERSION}-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}" >> "${GITHUB_OUTPUT}"
+          fi
+
+  build-iso:
+    name: Build ISO (${{ matrix.variant }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(needs.plan.outputs.variants) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Maximize runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          sudo docker system prune -af || true
+          df -h /
+
+      - name: Install Podman and ISO inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman buildah xorriso genisoimage squashfs-tools
+
+      - name: Log in to GHCR (Podman root storage)
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io \
+            -u "${{ github.actor }}" --password-stdin
+
+      - name: Compute image refs
+        id: meta
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "target_image=ghcr.io/${OWNER}/${IMAGE_PREFIX}-${{ matrix.variant }}:${FEDORA_VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "live_image=localhost/${IMAGE_PREFIX}-${{ matrix.variant }}-live:${FEDORA_VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "iso_name=SOSEGA-Linux-${FEDORA_VERSION}-${{ matrix.variant }}-x86_64.iso" >> "${GITHUB_OUTPUT}"
+
+      - name: Build Live ISO payload image
+        run: |
+          sudo podman build \
+            --cap-add sys_admin \
+            --security-opt label=disable \
+            --build-arg "TARGET_IMAGE=${{ steps.meta.outputs.target_image }}" \
+            --build-arg "VARIANT=${{ matrix.variant }}" \
+            --build-arg "FEDORA_VERSION=${FEDORA_VERSION}" \
+            -t "${{ steps.meta.outputs.live_image }}" \
+            ./live-env
+
+      - name: Build Live ISO with Titanoboa
+        id: titanoboa
+        uses: ublue-os/titanoboa@main
+        with:
+          image-ref: ${{ steps.meta.outputs.live_image }}
+          iso-dest: ${{ github.workspace }}/output/${{ steps.meta.outputs.iso_name }}
+
+      - name: Verify ISO structure and generate SHA256
+        run: |
+          ISO_PATH="${{ github.workspace }}/output/${{ steps.meta.outputs.iso_name }}"
+          ls -lh "${ISO_PATH}"
+          isoinfo -l -i "${ISO_PATH}" > "${RUNNER_TEMP}/isoinfo.txt"
+          cat "${RUNNER_TEMP}/isoinfo.txt" | head -n 80
+          for required in "SQUASHFS.IMG" "VMLINUZ" "INITRD.IMG" "BOOTX64.EFI"; do
+            grep -qi "${required}" "${RUNNER_TEMP}/isoinfo.txt" || {
+              echo "ERROR: Falta ${required} dentro de la ISO!" >&2
+              exit 1
+            }
+          done
+          (cd "${GITHUB_WORKSPACE}/output" && sha256sum "${{ steps.meta.outputs.iso_name }}" > "${{ steps.meta.outputs.iso_name }}.sha256")
+          cat "${GITHUB_WORKSPACE}/output/${{ steps.meta.outputs.iso_name }}.sha256"
+
+      - name: Upload intact ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sosega-${{ matrix.variant }}-iso
+          path: |
+            output/${{ steps.meta.outputs.iso_name }}
+            output/${{ steps.meta.outputs.iso_name }}.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [plan, build-iso]
+    if: ${{ github.event_name == 'push' || github.event.inputs.create_release == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built ISO artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-in
+          pattern: sosega-*-iso
+          merge-multiple: true
+
+      - name: Prepare release assets (auto-split > 1.95 GiB for GitHub Releases limit)
+        run: |
+          mkdir -p release-out
+          shopt -s nullglob
+          MAX_BYTES=$((1950 * 1024 * 1024))
+          for iso in release-in/*.iso; do
+            base="$(basename "${iso}")"
+            size="$(stat -c%s "${iso}")"
+            echo "Processing ${base} (${size} bytes)"
+            if (( size <= MAX_BYTES )); then
+              cp "${iso}" "release-out/${base}"
+            else
+              split -b 1900M "${iso}" "release-out/${base}.part-"
+            fi
+          done
+          cat release-in/*.sha256 > release-out/SHA256SUMS
+          cat > release-out/reconstruir-iso.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          for first in *.iso.part-aa; do
+            [[ -e "${first}" ]] || continue
+            base="${first%.part-aa}"
+            echo "Reconstruyendo ${base}..."
+            cat "${base}".part-* > "${base}"
+          done
+          sha256sum -c SHA256SUMS
+          EOF
+          chmod 0755 release-out/reconstruir-iso.sh
+          ls -lh release-out/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.plan.outputs.release_tag }}
+        run: |
+          cat > "${RUNNER_TEMP}/notes.md" <<EOF
+          ## SOSEGA Linux ${FEDORA_VERSION} (Bosque y Piedra)
+
+          Imágenes Live instalables basadas en **Fedora ${FEDORA_VERSION} Atomic (\`bootc\`) + GNOME 51**, orientadas a adultos con **TDAH**:
+          - Temporizador visual Pomodoro contra ceguera temporal (\`sosega-calm@sosega.linux\`).
+          - Modo Enfoque de 1 clic (No Molestar + Escala de grises Wayland + Blanket).
+          - Captura rápida (\`Super+Shift+N\`) conectada a Obsidian Inbox.
+          - Firefox preconfigurado para TDAH (uBlock Origin, pestañas verticales, cero noticias).
+          - Suite curada: **ONLYOFFICE Desktop Editors**, Obsidian, Super Productivity, Planify, Blanket y Papers.
+
+          ### Cómo reconstruir si hay archivos \`.part-*\`
+          \`\`\`bash
+          chmod +x reconstruir-iso.sh && ./reconstruir-iso.sh
+          \`\`\`
+          EOF
+          gh release create "${TAG}" release-out/* \
+            --title "SOSEGA Linux ${FEDORA_VERSION} (${TAG})" \
+            --notes-file "${RUNNER_TEMP}/notes.md"

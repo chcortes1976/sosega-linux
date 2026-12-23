@@ -1,0 +1,83 @@
+name: Build OCI Images
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+  workflow_dispatch:
+
+env:
+  FEDORA_VERSION: "45"
+  IMAGE_PREFIX: "sosega"
+
+jobs:
+  build:
+    name: Build ${{ matrix.variant }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [standard, nvidia]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Maximize runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          sudo docker system prune -af || true
+          df -h /
+
+      - name: Compute lowercase image reference
+        id: meta
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "image=ghcr.io/${OWNER}/${IMAGE_PREFIX}-${{ matrix.variant }}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push OCI image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: ${{ matrix.variant }}
+          push: true
+          build-args: |
+            FEDORA_VERSION=${{ env.FEDORA_VERSION }}
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ env.FEDORA_VERSION }}
+            ${{ steps.meta.outputs.image }}:latest
+            ${{ steps.meta.outputs.image }}:sha-${{ github.sha }}
+
+      - name: Install Cosign (optional signing)
+        if: ${{ env.HAS_SIGNING_SECRET == 'true' }}
+        env:
+          HAS_SIGNING_SECRET: ${{ secrets.SIGNING_SECRET != '' }}
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign image digest with Cosign
+        if: ${{ env.HAS_SIGNING_SECRET == 'true' }}
+        env:
+          HAS_SIGNING_SECRET: ${{ secrets.SIGNING_SECRET != '' }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
+          COSIGN_PASSWORD: ""
+        run: |
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
+            "${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}"

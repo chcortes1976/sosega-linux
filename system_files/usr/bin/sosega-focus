@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""SOSEGA Modo Enfoque — controlador CLI para No Molestar, Escala de grises y Blanket."""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/sosega")
+from core import EXT_SCHEMA, NOTIF_SCHEMA, build_focus_gsettings_commands  # noqa: E402
+
+
+def gsettings_get(schema: str, key: str) -> str:
+    res = subprocess.run(
+        ["gsettings", "get", schema, key],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return res.stdout.strip()
+
+
+def run_cmds(cmds: list[list[str]]) -> int:
+    code = 0
+    for cmd in cmds:
+        res = subprocess.run(cmd, check=False)
+        if res.returncode != 0:
+            code = res.returncode
+    return code
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Control de Modo Enfoque de SOSEGA Linux")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--on", action="store_true", help="Activa Modo Enfoque.")
+    group.add_argument("--off", action="store_true", help="Desactiva Modo Enfoque.")
+    group.add_argument("--toggle", action="store_true", help="Alterna Modo Enfoque.")
+    group.add_argument("--status", action="store_true", help="Muestra estado actual.")
+    parser.add_argument("--grayscale-on", action="store_true", help="Activa escala de grises.")
+    parser.add_argument("--grayscale-off", action="store_true", help="Desactiva escala de grises.")
+    parser.add_argument("--blanket", action="store_true", help="Abre Blanket al activar enfoque.")
+    args = parser.parse_args()
+
+    if args.status:
+        focus = gsettings_get(EXT_SCHEMA, "focus-mode")
+        gray = gsettings_get(EXT_SCHEMA, "grayscale-enabled")
+        banners = gsettings_get(NOTIF_SCHEMA, "show-banners")
+        print(f"focus-mode={focus} grayscale={gray} show-banners={banners}")
+        return 0
+
+    grayscale_override = None
+    if args.grayscale_on:
+        grayscale_override = True
+    elif args.grayscale_off:
+        grayscale_override = False
+
+    if args.on:
+        target = True
+    elif args.off:
+        target = False
+    elif args.toggle:
+        current = gsettings_get(EXT_SCHEMA, "focus-mode") == "true"
+        target = not current
+    else:
+        if grayscale_override is None:
+            current = gsettings_get(EXT_SCHEMA, "focus-mode") == "true"
+            target = not current
+        else:
+            return run_cmds(
+                [["gsettings", "set", EXT_SCHEMA, "grayscale-enabled", "true" if grayscale_override else "false"]]
+            )
+
+    rc = run_cmds(build_focus_gsettings_commands(target, grayscale=grayscale_override))
+    if target and args.blanket:
+        subprocess.Popen(["flatpak", "run", "com.rafaelmardojai.Blanket"])
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

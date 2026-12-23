@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Centro SOSEGA
+Comment=Asistente de inicio, estímulo visual, catálogo TDAH y modo técnico
+Exec=/usr/bin/sosega-welcome
+Icon=sosega-logo-icon
+Categories=System;Settings;Utility;
+Terminal=false
+StartupNotify=true

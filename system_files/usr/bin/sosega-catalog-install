@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""SOSEGA Catálogo TDAH — instalador seguro de aplicaciones Flatpak desde Flathub."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/sosega")
+from core import CURATED_CATALOG, resolve_catalog_app  # noqa: E402
+
+
+def list_catalog() -> None:
+    print("Apps curadas de SOSEGA Linux:")
+    for app in CURATED_CATALOG:
+        tag = "[preinstalada]" if app.preinstalled else "[opcional]"
+        print(f"  - {app.key:<20} {tag:<15} {app.name} ({app.flatpak_id})")
+
+
+def main() -> int:
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "--list"):
+        list_catalog()
+        return 0
+
+    app = resolve_catalog_app(sys.argv[1])
+    if app is None:
+        print(f"ERROR: Aplicación no reconocida en el catálogo SOSEGA: {sys.argv[1]}", file=sys.stderr)
+        list_catalog()
+        return 2
+
+    print(f"Instalando {app.name} ({app.flatpak_id}) desde Flathub...")
+    res = subprocess.run(
+        ["flatpak", "install", "-y", "--noninteractive", "flathub", app.flatpak_id],
+        check=False,
+    )
+    if res.returncode == 0:
+        print(f"Listo: {app.name} instalado correctamente.")
+    return res.returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

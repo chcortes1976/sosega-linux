@@ -1,0 +1,25 @@
+[org/gnome/settings-daemon/plugins/media-keys]
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/sosega-capture/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/sosega-focus/']
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/sosega-capture]
+name='SOSEGA Captura rápida'
+command='/usr/bin/sosega-capture'
+binding='<Super><Shift>n'
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/sosega-focus]
+name='SOSEGA Modo Enfoque'
+command='/usr/bin/sosega-focus --toggle'
+binding='<Super><Shift>f'
+
+[org/gnome/shell/extensions/sosega-calm]
+focus-mode=false
+grayscale-enabled=false
+work-minutes=25
+break-minutes=5
+gentle-reminders=true
+
+[org/gnome/desktop/interface]
+accent-color='green'
+color-scheme='prefer-dark'
+clock-show-weekday=true
+enable-hot-corners=false

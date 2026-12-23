@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="SOSEGA Linux">
+  <!-- Minimalist Bosque y Piedra emblem: stacked calm stones + soft sage leaf -->
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="#1E2220"/>
+  <!-- Bottom stone -->
+  <ellipse cx="128" cy="176" rx="64" ry="22" fill="#5F7F63"/>
+  <!-- Middle stone -->
+  <ellipse cx="128" cy="142" rx="46" ry="18" fill="#7A9A7E"/>
+  <!-- Top warm sand/amber stone -->
+  <ellipse cx="128" cy="110" rx="28" ry="13" fill="#D4A373"/>
+  <!-- Subtle sprout leaf symbolizing calm focus -->
+  <path d="M128 96 C128 72 146 56 168 58 C166 80 150 96 128 96 Z" fill="#A3BFA6"/>
+  <path d="M128 96 C124 80 112 70 98 72 C100 86 112 96 128 96 Z" fill="#7A9A7E"/>
+</svg>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.sosega-calm" path="/org/gnome/shell/extensions/sosega-calm/">
+    <key name="focus-mode" type="b">
+      <default>false</default>
+      <summary>Activar Modo Enfoque</summary>
+      <description>Activa No Molestar y aplica filtro de escala de grises opcional.</description>
+    </key>
+    <key name="grayscale-enabled" type="b">
+      <default>false</default>
+      <summary>Filtro de escala de grises</summary>
+      <description>Reduce el estímulo visual aplicando desaturación nativa en Wayland.</description>
+    </key>
+    <key name="work-minutes" type="i">
+      <default>25</default>
+      <range min="5" max="90"/>
+      <summary>Duración del bloque de enfoque en minutos</summary>
+    </key>
+    <key name="break-minutes" type="i">
+      <default>5</default>
+      <range min="1" max="30"/>
+      <summary>Duración de la pausa en minutos</summary>
+    </key>
+    <key name="gentle-reminders" type="b">
+      <default>true</default>
+      <summary>Avisos suaves de pausa</summary>
+      <description>Envía notificaciones calmadas al finalizar cada bloque Pomodoro.</description>
+    </key>
+  </schema>
+</schemalist>

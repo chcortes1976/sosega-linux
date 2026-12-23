@@ -1,0 +1,30 @@
+/* SOSEGA Linux — Paleta Bosque y Piedra para GNOME Shell 51 */
+
+.sosega-timer-pill {
+    padding: 0 10px;
+    border-radius: 99px;
+    font-weight: 600;
+    font-feature-settings: "tnum";
+    color: #F4F1EA;
+    transition-duration: 180ms;
+}
+
+.sosega-timer-pill.sosega-running {
+    background-color: rgba(122, 154, 126, 0.32);
+    color: #DCE8DD;
+}
+
+.sosega-timer-pill.sosega-break {
+    background-color: rgba(212, 163, 115, 0.32);
+    color: #F4DFC8;
+}
+
+.sosega-timer-pill.sosega-paused {
+    background-color: rgba(122, 154, 126, 0.14);
+    color: #C7CFC9;
+}
+
+.sosega-menu-header {
+    font-weight: 700;
+    color: #A3BFA6;
+}

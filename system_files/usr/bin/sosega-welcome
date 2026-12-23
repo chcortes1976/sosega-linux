@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Centro SOSEGA — Asistente de 4 pasos de primer inicio y Catálogo TDAH."""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/sosega")
+from core import (  # noqa: E402
+    CURATED_CATALOG,
+    EXT_SCHEMA,
+    INTERFACE_SCHEMA,
+    mark_onboarding_done,
+    should_autostart_welcome,
+)
+
+
+def gsettings_set(schema: str, key: str, value: str) -> None:
+    subprocess.run(["gsettings", "set", schema, key, value], check=False)
+
+
+def run_gui() -> int:
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, Gtk
+
+    class WelcomeApp(Adw.Application):
+        def __init__(self) -> None:
+            super().__init__(application_id="linux.sosega.Welcome")
+
+        def do_activate(self) -> None:
+            win = Adw.ApplicationWindow(application=self)
+            win.set_title("Centro SOSEGA · Calma Estructurada")
+            win.set_default_size(680, 520)
+
+            toolbar = Adw.ToolbarView()
+            header = Adw.HeaderBar()
+            toolbar.add_top_bar(header)
+
+            switcher = Adw.ViewSwitcherTitle()
+            stack = Adw.ViewStack()
+            switcher.set_stack(stack)
+            header.set_title_widget(switcher)
+
+            # Page 1: Estímulo visual
+            page1 = Adw.PreferencesPage(title="Visual", icon_name="preferences-desktop-display-symbolic")
+            g1 = Adw.PreferencesGroup(
+                title="1. Estímulo visual",
+                description="Elige el nivel de contraste y movimiento que te resulte más descansado.",
+            )
+            theme_row = Adw.ActionRow(title="Tema Bosque Oscuro / Papel Claro")
+            dark_btn = Gtk.Button(label="Bosque Oscuro")
+            light_btn = Gtk.Button(label="Papel Claro")
+            dark_btn.connect("clicked", lambda *_: gsettings_set(INTERFACE_SCHEMA, "color-scheme", "'prefer-dark'"))
+            light_btn.connect("clicked", lambda *_: gsettings_set(INTERFACE_SCHEMA, "color-scheme", "'default'"))
+            box_theme = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
+            box_theme.append(dark_btn)
+            box_theme.append(light_btn)
+            theme_row.add_suffix(box_theme)
+            g1.add(theme_row)
+
+            gray_row = Adw.SwitchRow(
+                title="Escala de grises",
+                subtitle="Reduce el atractivo visual de las pantallas cuando necesitas máxima calma.",
+            )
+            gray_row.connect(
+                "notify::active",
+                lambda row, *_: gsettings_set(EXT_SCHEMA, "grayscale-enabled", "true" if row.get_active() else "false"),
+            )
+            g1.add(gray_row)
+
+            motion_row = Adw.SwitchRow(
+                title="Reducir animaciones",
+                subtitle="Desactiva transiciones innecesarias para evitar distracciones.",
+            )
+            motion_row.connect(
+                "notify::active",
+                lambda row, *_: gsettings_set(INTERFACE_SCHEMA, "enable-animations", "false" if row.get_active() else "true"),
+            )
+            g1.add(motion_row)
+            page1.add(g1)
+            stack.add_titled_with_icon(page1, "visual", "1. Visual", "preferences-desktop-display-symbolic")
+
+            # Page 2: Ceguera temporal
+            page2 = Adw.PreferencesPage(title="Tiempo", icon_name="alarm-symbolic")
+            g2 = Adw.PreferencesGroup(
+                title="2. Ceguera temporal",
+                description="Ajusta el temporizador Pomodoro visible en tu barra superior.",
+            )
+            for label, mins in (
+                ("Arranque suave (15 min)", 15),
+                ("Enfoque estándar (25 min)", 25),
+                ("Enfoque profundo (45 min)", 45),
+            ):
+                row = Adw.ActionRow(title=label)
+                btn = Gtk.Button(label="Usar")
+                btn.set_valign(Gtk.Align.CENTER)
+                btn.connect("clicked", lambda _b, m=mins: gsettings_set(EXT_SCHEMA, "work-minutes", str(m)))
+                row.add_suffix(btn)
+                g2.add(row)
+
+            rem_row = Adw.SwitchRow(
+                title="Avisos suaves de pausa",
+                subtitle="Recibe un recordatorio amable para estirar y beber agua al terminar cada bloque.",
+            )
+            rem_row.set_active(True)
+            rem_row.connect(
+                "notify::active",
+                lambda row, *_: gsettings_set(EXT_SCHEMA, "gentle-reminders", "true" if row.get_active() else "false"),
+            )
+            g2.add(rem_row)
+            page2.add(g2)
+            stack.add_titled_with_icon(page2, "tiempo", "2. Tiempo", "alarm-symbolic")
+
+            # Page 3: Catálogo TDAH
+            page3 = Adw.PreferencesPage(title="Catálogo", icon_name="applications-other-symbolic")
+            g_pre = Adw.PreferencesGroup(
+                title="3. Suite esencial (preinstalada)",
+                description="Lista para usar sin configurar nada: ONLYOFFICE, Obsidian, tareas y sonido ambiente.",
+            )
+            g_opt = Adw.PreferencesGroup(
+                title="Apps opcionales de 1 clic",
+                description="Sin duplicados por defecto. Instala solo lo que realmente necesites.",
+            )
+            for app in CURATED_CATALOG:
+                if app.key == "vscode":
+                    continue
+                row = Adw.ActionRow(title=app.name, subtitle=app.summary)
+                if app.preinstalled:
+                    btn = Gtk.Button(label="Abrir")
+                    btn.set_valign(Gtk.Align.CENTER)
+                    btn.connect("clicked", lambda _b, fid=app.flatpak_id: subprocess.Popen(["flatpak", "run", fid]))
+                    row.add_suffix(btn)
+                    g_pre.add(row)
+                else:
+                    btn = Gtk.Button(label="Instalar")
+                    btn.set_valign(Gtk.Align.CENTER)
+                    btn.connect(
+                        "clicked",
+                        lambda _b, key=app.key: subprocess.Popen(
+                            ["ptyxis", "--", "/usr/bin/sosega-catalog-install", key]
+                        ),
+                    )
+                    row.add_suffix(btn)
+                    g_opt.add(row)
+            page3.add(g_pre)
+            page3.add(g_opt)
+            stack.add_titled_with_icon(page3, "catalogo", "3. Catálogo", "applications-other-symbolic")
+
+            # Page 4: Modo Técnico
+            page4 = Adw.PreferencesPage(title="Técnico", icon_name="utilities-terminal-symbolic")
+            g4 = Adw.PreferencesGroup(
+                title="4. Modo Técnico / Desarrollador (opcional)",
+                description="Activa en 1 clic VS Code, terminal Ptyxis + Starship y contenedor Distrobox 'dev'.",
+            )
+            dev_row = Adw.ActionRow(
+                title="Activar Pack Dev equilibrado",
+                subtitle="Mantiene tu sistema base intacto y aislado.",
+            )
+            dev_btn = Gtk.Button(label="Activar ahora")
+            dev_btn.set_valign(Gtk.Align.CENTER)
+            dev_btn.connect(
+                "clicked",
+                lambda *_: subprocess.Popen(["ptyxis", "--", "/usr/bin/sosega-dev-mode"]),
+            )
+            dev_row.add_suffix(dev_btn)
+            g4.add(dev_row)
+
+            finish_row = Adw.ActionRow(
+                title="¡Todo listo!",
+                subtitle="Puedes volver a abrir el Centro SOSEGA en cualquier momento desde el menú.",
+            )
+            finish_btn = Gtk.Button(label="Finalizar")
+            finish_btn.add_css_class("suggested-action")
+            finish_btn.set_valign(Gtk.Align.CENTER)
+            finish_btn.connect("clicked", lambda *_: (mark_onboarding_done(Path.home()), win.close()))
+            finish_row.add_suffix(finish_btn)
+            g4.add(finish_row)
+
+            page4.add(g4)
+            stack.add_titled_with_icon(page4, "tecnico", "4. Técnico", "utilities-terminal-symbolic")
+
+            toolbar.set_content(stack)
+            win.set_content(toolbar)
+            win.present()
+
+    return WelcomeApp().run(None)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Centro SOSEGA — Asistente de 4 pasos")
+    parser.add_argument(
+        "--autostart",
+        action="store_true",
+        help="Solo se abre si no estamos en sesión Live y el usuario aún no completó la bienvenida.",
+    )
+    args = parser.parse_args()
+
+    if args.autostart and not should_autostart_welcome(Path.home()):
+        return 0
+    return run_gui()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

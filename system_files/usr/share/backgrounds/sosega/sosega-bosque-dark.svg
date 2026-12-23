@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2560 1440" width="2560" height="1440">
+  <defs>
+    <linearGradient id="skyDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#191D1B"/>
+      <stop offset="55%" stop-color="#1E2220"/>
+      <stop offset="100%" stop-color="#252B28"/>
+    </linearGradient>
+    <radialGradient id="amberGlow" cx="72%" cy="28%" r="42%">
+      <stop offset="0%" stop-color="#D4A373" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#1E2220" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="2560" height="1440" fill="url(#skyDark)"/>
+  <rect width="2560" height="1440" fill="url(#amberGlow)"/>
+  <path d="M0 980 C420 900 860 1050 1320 950 C1780 850 2180 990 2560 910 L2560 1440 L0 1440 Z" fill="#2A332E" opacity="0.88"/>
+  <path d="M0 1090 C480 1010 920 1160 1440 1070 C1900 990 2260 1120 2560 1050 L2560 1440 L0 1440 Z" fill="#35423A" opacity="0.90"/>
+  <path d="M0 1220 C520 1170 1020 1280 1560 1210 C2020 1150 2320 1250 2560 1200 L2560 1440 L0 1440 Z" fill="#46594C" opacity="0.92"/>
+  <path d="M0 1330 C640 1295 1280 1370 1920 1315 C2240 1290 2420 1330 2560 1320 L2560 1440 L0 1440 Z" fill="#5F7F63" opacity="0.55"/>
+</svg>
