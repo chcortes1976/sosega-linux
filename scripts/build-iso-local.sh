@@ -39,7 +39,7 @@ sudo podman build \
 
 echo "=== Verificando imagen OCI embebida en ${LOCAL_LIVE} ==="
 sudo podman run --rm \
-    --cap-add sys_admin \
+    --privileged \
     --security-opt label=disable \
     --tmpfs /tmp \
     --tmpfs /run \

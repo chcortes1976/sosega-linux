@@ -220,7 +220,7 @@ jobs:
           fi
           set +e
           sudo env TMPDIR="${PODMAN_TMP}" podman run --rm \
-            --cap-add sys_admin \
+            --privileged \
             --security-opt label=disable \
             --tmpfs /tmp \
             --tmpfs /run \
@@ -235,6 +235,9 @@ jobs:
               fi
               mkdir -p /var/tmp /run/containers/storage /run/user/0/libpod/tmp
               du -sh /usr/lib/containers/storage /var/lib/containers/storage 2>/dev/null || true
+              grep -o "${TARGET_IMAGE}" /var/lib/containers/storage/overlay-images/images.json > /tmp/img-refs.txt
+              head -n 3 /tmp/img-refs.txt
+              rm -f /tmp/img-refs.txt
               skopeo inspect "containers-storage:${TARGET_IMAGE}" > /tmp/skopeo.json
               head -n 25 /tmp/skopeo.json
               rm -f /tmp/skopeo.json
