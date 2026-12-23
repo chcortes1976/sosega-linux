@@ -12,6 +12,6 @@ Esta carpeta (`~/Documentos/Sosega-Notas`) está pensada como tu bandeja de entr
 
 No intentes organizar todo hoy. Vuelca primero tus ideas en `Inbox/` y revísalas solo una vez al día con calma.
 
-## Transparencia
+## Estado y transparencia
 
-SOSEGA Linux fue construida mediante **agentes de inteligencia artificial** bajo dirección humana. Todo el código y las recetas son públicos y auditables en GitHub (`chcortes1976/sosega-linux`), y tu equipo no ejecuta IA cerrada ni telemetría.
+SOSEGA Linux es un **proyecto en desarrollo activo** (versión temprana) construido mediante **agentes de inteligencia artificial** bajo dirección humana. Todo el código y las recetas son públicos y auditables en GitHub (`chcortes1976/sosega-linux`), y tu equipo no ejecuta IA cerrada ni telemetría.

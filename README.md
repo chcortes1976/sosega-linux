@@ -3,9 +3,10 @@
 Distribución Linux basada en **Fedora 45 Atomic (`bootc` / OCI)** con **GNOME 51**, diseñada especialmente para adultos con **TDAH** bajo una filosofía de **Calma Estructurada** y paleta visual **Bosque y Piedra**.
 
 > [!IMPORTANT]
-> **Transparencia: distribución construida con agentes de IA**
+> **Transparencia: proyecto en desarrollo y construido con agentes de IA**
 >
-> SOSEGA Linux fue diseñada, escrita y empaquetada mediante **agentes de inteligencia artificial** bajo dirección y supervisión humana. No queremos engañar a quienes prefieren proyectos hechos 100 % a mano ni a quienes rechazan productos cerrados con IA: todo el código, recetas y workflows de compilación son públicos, reproducibles y auditables aquí, y **el sistema instalado no ejecuta ninguna IA cerrada, modelos propietarios ni telemetría en tu equipo**. Más detalles en [TRANSPARENCIA-IA.md](TRANSPARENCIA-IA.md).
+> - **Estado actual — En desarrollo (pre-release):** SOSEGA Linux está aún en proceso activo de desarrollo y pruebas. Puede contener errores o cambios importantes entre versiones; recomendamos probarla primero en máquina virtual o USB en vivo y mantener copias de seguridad antes de usarla como sistema principal.
+> - **Construida con agentes de IA:** fue diseñada, escrita y empaquetada mediante **agentes de inteligencia artificial** bajo dirección y supervisión humana. No queremos engañar a quienes prefieren proyectos hechos 100 % a mano ni a quienes rechazan productos cerrados con IA: todo el código, recetas y workflows de compilación son públicos, reproducibles y auditables aquí, y **el sistema instalado no ejecuta ninguna IA cerrada, modelos propietarios ni telemetría en tu equipo**. Más detalles en [TRANSPARENCIA-IA.md](TRANSPARENCIA-IA.md).
 
 ## Pilares de diseño
 

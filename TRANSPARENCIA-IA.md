@@ -4,6 +4,10 @@
 
 **SOSEGA Linux** fue diseñada, escrita y empaquetada mediante **agentes de inteligencia artificial** bajo dirección, criterio y supervisión humana.
 
+## Estado actual: en desarrollo
+
+SOSEGA Linux se encuentra actualmente en **proceso activo de desarrollo** (versión temprana / *pre-release*). Todavía no es una distribución madura de producción: puede presentar errores, detalles por pulir o cambios entre compilaciones. Recomendamos probar las imágenes `.ISO` primero en una máquina virtual o en modo Live USB y mantener respaldos antes de instalarla en un equipo principal.
+
 ## Por qué lo decimos de frente
 
 Respetamos a la comunidad de Linux y del software libre, incluidas las personas que prefieren distribuciones creadas íntegramente a mano por equipos humanos o que desconfían de los productos cerrados con IA. No buscamos ocultar cómo se construyó este proyecto ni engañar a nadie: queremos que quien decida probar, auditar o usar SOSEGA Linux lo haga con información completa y honesta desde el primer minuto.

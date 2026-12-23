@@ -85,12 +85,12 @@ def run_gui() -> int:
             g1.add(motion_row)
             page1.add(g1)
 
-            g_transparency = Adw.PreferencesGroup(title="Transparencia del proyecto")
+            g_transparency = Adw.PreferencesGroup(title="Estado y transparencia del proyecto")
             transparency_row = Adw.ActionRow(
-                title="Construida con agentes de IA (100% abierta)",
-                subtitle="SOSEGA Linux fue creada mediante agentes de IA bajo dirección humana. Todo su código es público y auditable en GitHub, y no ejecuta IA cerrada ni telemetría en tu equipo.",
+                title="En desarrollo · Construida con agentes de IA (100% abierta)",
+                subtitle="SOSEGA Linux es un proyecto en desarrollo activo (versión temprana) creado mediante agentes de IA bajo dirección humana. Todo su código es público y auditable en GitHub, y no ejecuta IA cerrada ni telemetría en tu equipo.",
             )
-            transparency_row.set_subtitle_lines(4)
+            transparency_row.set_subtitle_lines(5)
             g_transparency.add(transparency_row)
             page1.add(g_transparency)
 

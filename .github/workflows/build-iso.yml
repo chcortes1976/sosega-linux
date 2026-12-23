@@ -255,6 +255,9 @@ jobs:
           - Firefox preconfigurado para TDAH (uBlock Origin, pestañas verticales, cero noticias).
           - Suite curada: **ONLYOFFICE Desktop Editors**, Obsidian, Super Productivity, Planify, Blanket y Papers.
 
+          ### Estado: en desarrollo (pre-release)
+          Esta distribución se encuentra aún en **proceso activo de desarrollo y pruebas**. Puede contener errores o cambios entre versiones; recomendamos probarla primero en máquina virtual o USB en vivo y mantener copias de seguridad antes de instalarla en un equipo principal.
+
           ### Transparencia
           Esta distribución fue construida mediante **agentes de inteligencia artificial** bajo dirección y supervisión humana. Todo su código y sus recetas de compilación son 100 % abiertos y auditables en este repositorio, y **el sistema instalado no ejecuta IA cerrada ni telemetría en tu equipo**. Más detalles en [TRANSPARENCIA-IA.md](https://github.com/${REPO}/blob/main/TRANSPARENCIA-IA.md).
 
@@ -263,8 +266,13 @@ jobs:
           chmod +x reconstruir-iso.sh && ./reconstruir-iso.sh
           \`\`\`
           EOF
+          RELEASE_ARGS=()
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            RELEASE_ARGS+=(--prerelease)
+          fi
           set +e
           gh release create "${TAG}" release-out/* \
+            "${RELEASE_ARGS[@]}" \
             --repo "${REPO}" \
             --title "SOSEGA Linux ${FEDORA_VERSION} (${TAG})" \
             --notes-file "${RUNNER_TEMP}/notes.md" 2> /tmp/gh-release.err
