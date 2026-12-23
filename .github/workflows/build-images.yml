@@ -32,9 +32,15 @@ jobs:
 
       - name: Maximize runner disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/lib/android /opt/hostedtoolcache/CodeQL
           sudo docker system prune -af || true
           df -h /
+
+      - name: Install Podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+          podman --version
 
       - name: Compute lowercase image reference
         id: meta
@@ -42,29 +48,34 @@ jobs:
           OWNER="${GITHUB_REPOSITORY_OWNER,,}"
           echo "image=ghcr.io/${OWNER}/${IMAGE_PREFIX}-${{ matrix.variant }}" >> "${GITHUB_OUTPUT}"
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
       - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io \
+            -u "${{ github.actor }}" --password-stdin
 
-      - name: Build and push OCI image
-        id: build
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          target: ${{ matrix.variant }}
-          push: true
-          build-args: |
-            FEDORA_VERSION=${{ env.FEDORA_VERSION }}
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ env.FEDORA_VERSION }}
-            ${{ steps.meta.outputs.image }}:latest
-            ${{ steps.meta.outputs.image }}:sha-${{ github.sha }}
+      - name: Build OCI image with Podman
+        run: |
+          IMAGE="${{ steps.meta.outputs.image }}"
+          sudo podman build \
+            --format oci \
+            --file ./Containerfile \
+            --target "${{ matrix.variant }}" \
+            --build-arg "FEDORA_VERSION=${{ env.FEDORA_VERSION }}" \
+            -t "${IMAGE}:${{ env.FEDORA_VERSION }}" \
+            -t "${IMAGE}:latest" \
+            -t "${IMAGE}:sha-${{ github.sha }}" \
+            .
+
+      - name: Push OCI image tags to GHCR
+        id: push
+        run: |
+          IMAGE="${{ steps.meta.outputs.image }}"
+          sudo podman push --digestfile /tmp/digest.txt "${IMAGE}:${{ env.FEDORA_VERSION }}"
+          sudo podman push "${IMAGE}:latest"
+          sudo podman push "${IMAGE}:sha-${{ github.sha }}"
+          DIGEST="$(cat /tmp/digest.txt)"
+          echo "digest=${DIGEST}" >> "${GITHUB_OUTPUT}"
+          echo "Pushed ${IMAGE}@${DIGEST}"
 
       - name: Install Cosign (optional signing)
         if: ${{ env.HAS_SIGNING_SECRET == 'true' }}
@@ -80,4 +91,4 @@ jobs:
           COSIGN_PASSWORD: ""
         run: |
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
-            "${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}"
+            "${{ steps.meta.outputs.image }}@${{ steps.push.outputs.digest }}"
